@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chenesa — Nuxver Cleaning &amp; After-Events Platform</title>
+  <meta name="theme-color" content="#0d9488">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Chenesa">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #f1f5f9; color: #0f172a; }
+    .fade-in { animation: fadeIn 0.22s ease-out both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="sparkles" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="font-black text-slate-900 text-base leading-tight truncate">Chenesa</div>
+          <div class="text-[10px] text-slate-500 truncate">Nuxver t/a Chenesa Cleaning Services</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="https://wa.me/263783063362" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
+          <i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">0783 063 362</span>
+        </a>
+        <button id="logout-btn" class="hidden px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast & Modal -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <div id="modal-overlay" class="fixed inset-0 z-50 bg-slate-900/50 hidden items-center justify-center p-4">
+    <div id="modal-box" class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl fade-in max-h-[90vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- Main App Container -->
+  <main id="app" class="flex-1 max-w-5xl w-full mx-auto px-4 py-6"></main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-[11px] text-slate-500">
+    <strong>Nuxver trading as Chenesa Cleaning Services</strong> • Harare middle- &amp; low-density suburbs •
+    <a href="tel:+263783063362" class="text-teal-700 font-semibold hover:underline">Call 0783 063 362</a> •
+    <a href="https://wa.me/263783063362" target="_blank" rel="noopener" class="text-emerald-700 font-semibold hover:underline">WhatsApp</a>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // LIVE SUPABASE CONNECTION (Safe Publishable Key Only — Never service_role!)
+    // =========================================================================
+    const SUPABASE_URL = 'https://zftkvbxnulwkucompuck.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_A1WUULzQ4jgL324RXQsgxg_3mGof4i6';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // ---------- CONSTANTS ----------
+    const SERVICES = [
+      { id: 'event', label: 'After-Events & Shows', base: 180, crew: 6, desc: 'Concerts, weddings, galas & venue turnarounds' },
+      { id: 'home', label: 'Home Clean', base: 20, crew: 1, desc: 'Regular house sweep, mop & bathrooms' },
+      { id: 'deep', label: 'Deep Clean', base: 38, crew: 2, desc: 'Top-to-bottom kitchen & room refresh' },
+      { id: 'office', label: 'Office Clean', base: 45, crew: 2, desc: 'Desks, floors, bins & washrooms' },
+      { id: 'postbuild', label: 'Post-Build', base: 95, crew: 4, desc: 'Renovation dust & rubble cleanup' },
+      { id: 'maid', label: 'Maid Placement', base: 25, crew: 1, desc: 'Vetted part-time or live-in maid trial' },
+    ];
+    const EXTRAS_EVENT = [
+      { id: 'waste', label: 'Waste Disposal & Hauling', add: 30 },
+      { id: 'toilets', label: 'Restroom Deep Sanitization', add: 25 },
+      { id: 'scrubber', label: 'Industrial Floor Scrubber', add: 35 },
+      { id: 'supplies', label: 'Eco Cleaning Supplies', add: 20 },
+      { id: 'tent_help', label: 'Post-Show Setup Clear', add: 40 },
+    ];
+    const EXTRAS_HOME = [
+      { id: 'oven', label: 'Inside Oven', add: 4 },
+      { id: 'fridge', label: 'Inside Fridge', add: 3 },
+      { id: 'windows', label: 'Windows', add: 5 },
+      { id: 'ironing', label: 'Extra Ironing', add: 4 },
+      { id: 'carpet', label: 'Carpet / Sofa Wash', add: 12 },
+      { id: 'supplies_h', label: 'Bring Supplies', add: 5 },
+    ];
+    const SUBURBS = [
+      'Borrowdale', 'Mount Pleasant', 'Avondale', 'Highlands', 'Greendale',
+      'Chisipite', 'Vainona', 'Emerald Hill', 'Eastlea', 'Belvedere',
+      'Milton Park', 'Mabelreign', 'Marlborough', 'Westgate', 'Hatfield',
+      'Waterfalls', 'Harare Showgrounds', 'Glamis Arena', 'HICC'
+    ];
+
+    // ---------- STATE ----------
+    const state = {
+      user: null,
+      profile: null,
+      settings: { promo_free_phase: true, commission_percent: 5, support_phone: '0783 063 362' },
+      authMode: 'signin', // signin | signup
+      signupRole: 'individual_client',
+      myJobs: [],
+      openJobs: [],
+      jobBids: {},
+      vettingRow: null,
+      adminProfiles: [],
+      adminVetting: [],
+      adminJobs: [],
+      draft: {
+        serviceId: 'event', eventType: 'Concert', suburb: 'Harare Showgrounds',
+        venueAddress: '', gateInstructions: '', crewSize: 6,
+        scheduledFor: '', extras: ['waste', 'supplies'], specialInstructions: '',
+        offerPrice: 180, paymentTerms: 'ecocash_after_job'
+      },
+      busy: false,
+    };
+
+    // ---------- UTILITIES ----------
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    const getSvc = id => SERVICES.find(s => s.id === id) || SERVICES[0];
+    const getExtras = id => id === 'event' ? EXTRAS_EVENT : EXTRAS_HOME;
+    const feePct = () => state.settings.promo_free_phase ? 0 : Number(state.settings.commission_percent || 5);
+
+    function toast(msg, type = 'dark') {
+      const el = document.createElement('div');
+      const bg = type === 'err' ? 'bg-rose-600' : type === 'ok' ? 'bg-emerald-600' : 'bg-slate-900';
+      el.className = `${bg} text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg fade-in pointer-events-auto max-w-xs`;
+      el.textContent = msg;
+      document.getElementById('toast-box').appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 3200);
+    }
+    function openModal(html) {
+      document.getElementById('modal-box').innerHTML = html;
+      const o = document.getElementById('modal-overlay'); o.classList.remove('hidden'); o.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeModal() {
+      const o = document.getElementById('modal-overlay'); o.classList.add('hidden'); o.classList.remove('flex');
+    }
+    document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id === 'modal-overlay') closeModal(); });
+
+    // ---------- DATA LOADING ----------
+    async function loadSettings() {
+      const { data } = await sb.from('platform_settings').select('*').eq('id', 1).maybeSingle();
+      if (data) state.settings = data;
+    }
+
+    async function loadSessionAndProfile() {
+      const { data: { session } } = await sb.auth.getSession();
+      state.user = session ? session.user : null;
+      document.getElementById('logout-btn').classList.toggle('hidden', !state.user);
+      if (!state.user) { state.profile = null; render(); return; }
+
+      const { data: prof } = await sb.from('profiles').select('*').eq('id', state.user.id).maybeSingle();
+      state.profile = prof || null;
+
+      if (prof) {
+        if (prof.role === 'individual_client' || prof.role === 'corporate_client') await loadClientData();
+        else if (prof.role === 'solo_cleaner' || prof.role === 'cleaning_agency') await loadPartnerData();
+        else if (prof.role === 'admin') await loadAdminData();
+      }
+      render();
+    }
+
+    async function loadClientData() {
+      const { data: jobs } = await sb.from('jobs').select('*').eq('client_id', state.user.id).order('created_at', { ascending: false });
+      state.myJobs = jobs || [];
+      if (state.myJobs.length) {
+        const ids = state.myJobs.map(j => j.id);
+        const { data: bids } = await sb.from('bids').select('*').in('job_id', ids).order('bid_price_usd', { ascending: true });
+        state.jobBids = {};
+        (bids || []).forEach(b => {
+          if (!state.jobBids[b.job_id]) state.jobBids[b.job_id] = [];
+          state.jobBids[b.job_id].push(b);
+        });
+      }
+    }
+
+    async function loadPartnerData() {
+      const { data: vet } = await sb.from('vetting_checks').select('*').eq('profile_id', state.user.id).maybeSingle();
+      state.vettingRow = vet || null;
+      if (state.profile.vetting_status === 'approved') {
+        const { data: open } = await sb.from('jobs').select('*').eq('status', 'open').order('created_at', { ascending: false });
+        state.openJobs = open || [];
+      } else {
+        state.openJobs = [];
+      }
+    }
+
+    async function loadAdminData() {
+      const [{ data: profs }, { data: vets }, { data: jobs }] = await Promise.all([
+        sb.from('profiles').select('*').order('created_at', { ascending: false }),
+        sb.from('vetting_checks').select('*'),
+        sb.from('jobs').select('*').order('created_at', { ascending: false }),
+      ]);
+      state.adminProfiles = profs || [];
+      state.adminVetting = vets || [];
+      state.adminJobs = jobs || [];
+    }
+
+    // ---------- AUTH SCREEN ----------
+    function renderAuth() {
+      const isSignUp = state.authMode === 'signup';
+      return `
+        <div class="max-w-md mx-auto space-y-5 fade-in">
+          <div class="text-center">
+            <span class="inline-flex text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              ${state.settings.promo_free_phase ? 'Months 1–6: 0% Commission (FREE)' : `Standard ${feePct()}% Commission`}
+            </span>
+            <h1 class="text-2xl font-black text-slate-900 mt-2">Welcome to Chenesa</h1>
+            <p class="text-xs text-slate-500 mt-1">After-events, home, deep &amp; corporate cleaning across Harare.</p>
+          </div>
+
+          <div class="grid grid-cols-2 bg-slate-200/70 p-1 rounded-2xl">
+            <button id="tab-signin" class="py-2 rounded-xl text-xs font-bold ${!isSignUp ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-600'}">Sign In</button>
+            <button id="tab-signup" class="py-2 rounded-xl text-xs font-bold ${isSignUp ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-600'}">Create Account</button>
+          </div>
+
+          <form id="auth-form" class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3.5 text-xs">
+            ${isSignUp ? `
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">Account Type</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                  ${[
+                    { id: 'individual_client', label: 'Individual Client' },
+                    { id: 'corporate_client', label: 'Corporate Client' },
+                    { id: 'solo_cleaner', label: 'Solo Maid / Cleaner' },
+                    { id: 'cleaning_agency', label: 'Cleaning Agency' },
+                  ].map(r => `<button type="button" data-role="${r.id}" class="role-pick py-2 px-2 rounded-xl font-bold border text-[11px] ${state.signupRole === r.id ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200'}">${r.label}</button>`).join('')}
+                </div>
+              </div>
+              <input id="su-name" required placeholder="Full Name" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5">
+              ${(state.signupRole === 'corporate_client' || state.signupRole === 'cleaning_agency') ? `<input id="su-company" required placeholder="Company / Agency Name" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5">` : ''}
+              <input id="su-phone" required placeholder="Phone / WhatsApp (+263...)" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5">
+              <select id="su-suburb" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 bg-white">${SUBURBS.map(s => `<option>${s}</option>`).join('')}</select>
+            ` : ''}
+            <input id="au-email" type="email" required placeholder="Email address" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5">
+            <input id="au-pass" type="password" required minlength="6" placeholder="Password (min 6 chars)" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5">
+            <button type="submit" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm">
+              ${isSignUp ? 'Create Account' : 'Sign In'}
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    // ---------- CLIENT VIEW (INDIVIDUAL & CORPORATE) ----------
+    function renderClient() {
+      const d = state.draft;
+      const isCorp = state.profile.role === 'corporate_client';
+      const isEvent = d.serviceId === 'event';
+      const extras = getExtras(d.serviceId);
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 fade-in">
+          <div class="lg:col-span-6 space-y-4">
+            <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-3.5">
+              <div>
+                <div class="flex items-center justify-between">
+                  <h2 class="font-black text-slate-900 text-base">Book a Trusted Clean</h2>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">${isCorp ? 'Corporate Client' : 'Individual'}</span>
+                </div>
+                <p class="text-xs text-slate-500">Pay via EcoCash after the job is done${isCorp && state.profile.net30_approved ? ' or Net 30 Month-End' : ''}.</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                ${SERVICES.map(s => `<button type="button" data-svc="${s.id}" class="svc-pick p-2.5 rounded-xl border text-left text-xs font-bold ${d.serviceId === s.id ? 'bg-teal-50 border-teal-600 text-teal-800' : 'bg-white border-slate-200 text-slate-700'}">${s.label}</button>`).join('')}
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <select id="jb-suburb" class="rounded-xl border border-slate-200 px-3 py-2 bg-white">${SUBURBS.map(s => `<option value="${s}" ${d.suburb === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+                <input id="jb-crew" type="number" min="1" max="50" value="${d.crewSize}" placeholder="Crew size" class="rounded-xl border border-slate-200 px-3 py-2">
+              </div>
+
+              <input id="jb-when" value="${esc(d.scheduledFor)}" placeholder="Date & Time (e.g. Sat 20 Dec, 08:00)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
+              <input id="jb-gate" value="${esc(d.gateInstructions)}" placeholder="Gate / Entry Instructions" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">
+
+              <div>
+                <div class="text-[10px] font-bold uppercase text-slate-500 mb-1.5">Extras / Add-Ons</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${extras.map(ex => {
+                    const on = d.extras.includes(ex.id);
+                    return `<button type="button" data-ex="${ex.id}" class="ex-pick px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border ${on ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200'}">${on ? '✓ ' : '+ '}${ex.label} (+$${ex.add})</button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <textarea id="jb-inst" rows="2" placeholder="Special instructions (focus areas, pets, fragile items)..." class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs">${esc(d.specialInstructions)}</textarea>
+
+              <div class="flex items-center gap-2">
+                <div class="flex-1">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Your Offer Price (USD)</label>
+                  <input id="jb-offer" type="number" min="5" value="${d.offerPrice}" class="w-full rounded-xl border-2 border-teal-500 px-3 py-2 text-base font-black">
+                </div>
+                <div class="w-40">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Payment</label>
+                  <select id="jb-pay" class="w-full rounded-xl border border-slate-200 px-2 py-2.5 text-xs bg-white">
+                    <option value="ecocash_after_job">EcoCash (After Job)</option>
+                    ${isCorp && state.profile.net30_approved ? '<option value="net_30">Net 30 (Month-End)</option>' : ''}
+                  </select>
+                </div>
+              </div>
+
+              <button id="post-job-btn" class="w-full py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm">Post Request &amp; Get Bids</button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 space-y-3">
+            <h2 class="font-extrabold text-slate-900 text-sm">My Bookings &amp; Live Bids (${state.myJobs.length})</h2>
+            ${state.myJobs.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500 text-center">No bookings yet. Post your first request on the left!</div>` :
+              state.myJobs.map(j => {
+                const bids = state.jobBids[j.id] || [];
+                return `
+                  <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2 shadow-xs">
+                    <div class="flex justify-between items-start gap-2">
+                      <div>
+                        <div class="font-bold text-slate-900 text-sm">${getSvc(j.service_category).label} • ${esc(j.suburb)}</div>
+                        <div class="text-[11px] text-slate-500">${esc(j.scheduled_for)} • ${j.crew_size_needed} crew • ${j.status}</div>
+                      </div>
+                      <div class="text-right font-black text-teal-700 text-base">$${j.agreed_price_usd || j.offer_price_usd}</div>
+                    </div>
+                    ${j.special_instructions ? `<div class="text-[11px] bg-slate-50 p-2 rounded-xl text-slate-600"><strong>Notes:</strong> ${esc(j.special_instructions)}</div>` : ''}
+                    <div class="pt-1 space-y-1.5">
+                      ${bids.length === 0 ? `<div class="text-[11px] text-slate-400">Waiting for verified partners to send offers...</div>` :
+                        bids.map(b => `
+                          <div class="flex items-center justify-between bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 text-xs">
+                            <div><strong>$${b.bid_price_usd}</strong> — <span class="text-slate-600">${esc(b.note || 'Ready to clean')}</span></div>
+                            ${j.status === 'open' ? `<button data-acc-job="${j.id}" data-acc-bid="${b.id}" data-acc-partner="${b.partner_id}" data-acc-price="${b.bid_price_usd}" class="acc-bid-btn px-2.5 py-1 rounded-lg bg-teal-600 text-white font-bold text-[11px]">Accept</button>` : `<span class="text-[10px] font-bold text-emerald-700">${b.status}</span>`}
+                          </div>
+                        `).join('')}
+                    </div>
+                    ${j.status !== 'open' ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.suburb + ', Harare, Zimbabwe')}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 hover:underline pt-1"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Open Area in Google Maps</a>` : ''}
+                  </div>
+                `;
+              }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- PARTNER VIEW (SOLO MAID & CLEANING AGENCY) ----------
+    function renderPartner() {
+      const p = state.profile;
+      const v = state.vettingRow || {};
+      const approved = p.vetting_status === 'approved';
+      return `
+        <div class="space-y-5 fade-in">
+          <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2"><h2 class="font-black text-slate-900 text-base">${esc(p.company_name || p.full_name)}</h2><span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${approved ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${approved ? 'Approved ✓' : 'Vetting: ' + p.vetting_status}</span></div>
+              <p class="text-xs text-slate-500 mt-0.5">${p.role === 'cleaning_agency' ? 'Cleaning Agency' : 'Solo Maid / Cleaner'} • Platform Fee: <strong>${feePct()}%${state.settings.promo_free_phase ? ' (First 6 Months Free)' : ''}</strong></p>
+            </div>
+            <a href="https://wa.me/263783063362" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs text-center">WhatsApp Admin (0783 063 362)</a>
+          </div>
+
+          ${!approved ? `
+            <div class="bg-white rounded-3xl border border-amber-200 p-5 space-y-3">
+              <h3 class="font-extrabold text-slate-900 text-sm">Strict Vetting Upload (Required Before Bidding)</h3>
+              <p class="text-xs text-slate-500">All files upload to your private <code>vetting-docs</code> storage folder. Only Chenesa Admin can view them.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <label class="border border-dashed border-slate-300 rounded-xl p-3 cursor-pointer hover:border-teal-500">
+                  <div class="font-bold text-slate-800">${v.national_id_uploaded ? '✓ ' : ''}National ID (Front/Back)</div>
+                  <input type="file" accept="image/*,.pdf" data-doc="national_id" class="vet-upload mt-1.5 w-full text-[11px]">
+                </label>
+                <label class="border border-dashed border-slate-300 rounded-xl p-3 cursor-pointer hover:border-teal-500">
+                  <div class="font-bold text-slate-800">${v.police_clearance_uploaded ? '✓ ' : ''}${p.role === 'cleaning_agency' ? 'ZIMRA ITF263 Tax Clearance' : 'CID Police Clearance'}</div>
+                  <input type="file" accept="image/*,.pdf" data-doc="${p.role === 'cleaning_agency' ? 'zimra' : 'police'}" class="vet-upload mt-1.5 w-full text-[11px]">
+                </label>
+              </div>
+              <div class="text-[11px] text-amber-800 bg-amber-50 p-3 rounded-xl">Once uploaded, message Admin on WhatsApp (<strong>0783 063 362</strong>) for fast approval and unlock live Harare jobs!</div>
+            </div>
+          ` : `
+            <div class="space-y-3">
+              <h3 class="font-extrabold text-slate-900 text-sm">Available Harare Jobs (${state.openJobs.length})</h3>
+              ${state.openJobs.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500 text-center">No open jobs right now—check back soon!</div>` :
+                `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${state.openJobs.map(j => `
+                  <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5 shadow-xs">
+                    <div class="flex justify-between items-start">
+                      <div><div class="font-bold text-slate-900 text-sm">${getSvc(j.service_category).label} • ${esc(j.suburb)}</div><div class="text-[11px] text-slate-500">${esc(j.scheduled_for)} • ${j.crew_size_needed} crew</div></div>
+                      <div class="font-black text-lg text-slate-900">$${j.offer_price_usd}</div>
+                    </div>
+                    ${j.special_instructions ? `<div class="text-[11px] bg-slate-50 p-2 rounded-xl text-slate-600"><strong>Instructions:</strong> ${esc(j.special_instructions)}</div>` : ''}
+                    <div class="flex gap-2">
+                      <button data-bidjob="${j.id}" data-bidprice="${j.offer_price_usd}" class="send-bid-btn flex-1 py-2 rounded-xl bg-teal-600 text-white font-bold text-xs">Accept $${j.offer_price_usd}</button>
+                      <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(j.suburb + ', Harare, Zimbabwe')}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs">Navigate</a>
+                    </div>
+                  </div>`).join('')}</div>`}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // ---------- ADMIN VIEW ----------
+    function renderAdmin() {
+      const pending = state.adminProfiles.filter(p => p.vetting_status !== 'approved' && p.role !== 'admin').length;
+      return `
+        <div class="space-y-5 fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div><h2 class="font-black text-slate-900 text-lg">Chenesa Admin Control Center</h2><p class="text-xs text-slate-500">Nuxver t/a Chenesa Cleaning Services • 0783 063 362</p></div>
+            <button id="admin-promo-btn" class="px-4 py-2 rounded-xl text-xs font-bold ${state.settings.promo_free_phase ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white'}">
+              ${state.settings.promo_free_phase ? 'Months 1–6: 0% FREE Promo' : `Month 7+: ${feePct()}% Commission`} • Switch
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Total Users</div><div class="text-2xl font-black mt-1">${state.adminProfiles.length}</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Pending Vetting</div><div class="text-2xl font-black text-amber-600 mt-1">${pending}</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Total Jobs</div><div class="text-2xl font-black mt-1">${state.adminJobs.length}</div></div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Active Fee</div><div class="text-2xl font-black text-teal-700 mt-1">${feePct()}%</div></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-100 font-bold text-sm">Accounts &amp; Vetting Approvals</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 text-[10px] uppercase"><tr><th class="px-5 py-2.5">Name</th><th class="px-4 py-2.5">Role</th><th class="px-4 py-2.5">Phone</th><th class="px-5 py-2.5 text-right">Status</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${state.adminProfiles.map(pr => `
+                    <tr>
+                      <td class="px-5 py-3 font-semibold">${esc(pr.company_name || pr.full_name)}</td>
+                      <td class="px-4 py-3 text-slate-600">${pr.role}</td>
+                      <td class="px-4 py-3 text-slate-500">${esc(pr.phone)}</td>
+                      <td class="px-5 py-3 text-right">
+                        <button data-approve="${pr.id}" data-curr="${pr.vetting_status}" class="adm-vet-btn px-2.5 py-1 rounded-full text-[10px] font-bold ${pr.vetting_status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
+                          ${pr.vetting_status === 'approved' ? 'Approved ✓' : 'Approve Now'}
+                        </button>
+                      </td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- RENDER & EVENTS ----------
+    function render() {
+      const app = document.getElementById('app');
+      if (!state.user) app.innerHTML = renderAuth();
+      else if (!state.profile) app.innerHTML = `<div class="max-w-md mx-auto bg-white rounded-3xl p-6 text-center text-xs space-y-3"><h2 class="font-bold text-base">Account Ready</h2><p class="text-slate-500">Your profile record is being finalized. If you just created your Admin user, run the 1-line SQL insert to link your Admin role.</p></div>`;
+      else if (state.profile.role === 'admin') app.innerHTML = renderAdmin();
+      else if (state.profile.role === 'solo_cleaner' || state.profile.role === 'cleaning_agency') app.innerHTML = renderPartner();
+      else app.innerHTML = renderClient();
+      bindEvents();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function bindEvents() {
+      const ts = document.getElementById('tab-signin');
+      const tu = document.getElementById('tab-signup');
+      if (ts) ts.addEventListener('click', () => { state.authMode = 'signin'; render(); });
+      if (tu) tu.addEventListener('click', () => { state.authMode = 'signup'; render(); });
+      document.querySelectorAll('.role-pick').forEach(b => b.addEventListener('click', () => { state.signupRole = b.dataset.role; render(); }));
+
+      const af = document.getElementById('auth-form');
+      if (af) af.addEventListener('submit', async e => {
+        e.preventDefault();
+        const email = document.getElementById('au-email').value.trim();
+        const password = document.getElementById('au-pass').value;
+        try {
+          if (state.authMode === 'signin') {
+            const { error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            toast('Signed in!', 'ok');
+          } else {
+            const full_name = document.getElementById('su-name').value.trim();
+            const phone = document.getElementById('su-phone').value.trim();
+            const suburb = document.getElementById('su-suburb').value;
+            const company_name = (document.getElementById('su-company') || {}).value || '';
+            const { data, error } = await sb.auth.signUp({ email, password });
+            if (error) throw error;
+            if (data.user) {
+              const autoApprove = state.signupRole === 'individual_client';
+              await sb.from('profiles').insert({
+                id: data.user.id, role: state.signupRole, full_name, company_name, phone, suburb,
+                vetting_status: autoApprove ? 'approved' : 'pending', trust_tier: autoApprove ? 'Client' : 'Pending'
+              });
+              if (state.signupRole === 'solo_cleaner' || state.signupRole === 'cleaning_agency') {
+                await sb.from('vetting_checks').insert({ profile_id: data.user.id });
+              }
+            }
+            toast('Account created!', 'ok');
+          }
+          await loadSessionAndProfile();
+        } catch (err) { toast(err.message || 'Auth error', 'err'); }
+      });
+
+      // Client booking bindings
+      document.querySelectorAll('.svc-pick').forEach(b => b.addEventListener('click', () => {
+        const s = getSvc(b.dataset.svc);
+        state.draft.serviceId = s.id; state.draft.offerPrice = s.base; state.draft.crewSize = s.crew;
+        state.draft.extras = s.id === 'event' ? ['waste', 'supplies'] : [];
+        render();
+      }));
+      document.querySelectorAll('.ex-pick').forEach(b => b.addEventListener('click', () => {
+        const id = b.dataset.ex; const item = getExtras(state.draft.serviceId).find(x => x.id === id);
+        if (state.draft.extras.includes(id)) { state.draft.extras = state.draft.extras.filter(x => x !== id); if (item) state.draft.offerPrice = Math.max(5, state.draft.offerPrice - item.add); }
+        else { state.draft.extras.push(id); if (item) state.draft.offerPrice += item.add; }
+        render();
+      }));
+      const pb = document.getElementById('post-job-btn');
+      if (pb) pb.addEventListener('click', async () => {
+        try {
+          const { error } = await sb.from('jobs').insert({
+            client_id: state.user.id,
+            service_category: state.draft.serviceId,
+            suburb: document.getElementById('jb-suburb').value,
+            crew_size_needed: Number(document.getElementById('jb-crew').value) || 1,
+            scheduled_for: document.getElementById('jb-when').value || 'ASAP',
+            gate_instructions: document.getElementById('jb-gate').value,
+            extras: state.draft.extras,
+            special_instructions: document.getElementById('jb-inst').value,
+            offer_price_usd: Number(document.getElementById('jb-offer').value) || 20,
+            payment_terms: document.getElementById('jb-pay').value,
+            status: 'open'
+          });
+          if (error) throw error;
+          toast('Job posted live!', 'ok');
+          await loadClientData(); render();
+        } catch (err) { toast(err.message || 'Could not post job', 'err'); }
+      });
+
+      document.querySelectorAll('.acc-bid-btn').forEach(b => b.addEventListener('click', async () => {
+        try {
+          await sb.from('jobs').update({ status: 'confirmed', assigned_partner_id: b.dataset.accPartner, agreed_price_usd: Number(b.dataset.accPrice) }).eq('id', b.dataset.accJob);
+          await sb.from('bids').update({ status: 'accepted' }).eq('id', b.dataset.accBid);
+          toast('Bid accepted!', 'ok'); await loadClientData(); render();
+        } catch (err) { toast(err.message, 'err'); }
+      }));
+
+      // Partner upload & bid
+      document.querySelectorAll('.vet-upload').forEach(inp => inp.addEventListener('change', async e => {
+        const file = e.target.files[0]; if (!file) return;
+        const kind = inp.dataset.doc;
+        const path = `${state.user.id}/${kind}_${Date.now()}_${file.name}`;
+        try {
+          const { error } = await sb.storage.from('vetting-docs').upload(path, file, { upsert: true });
+          if (error) throw error;
+          const upd = kind === 'national_id' ? { national_id_uploaded: true, national_id_path: path } :
+            kind === 'police' ? { police_clearance_uploaded: true, police_clearance_path: path } : { zimra_itf263_uploaded: true };
+          await sb.from('vetting_checks').update(upd).eq('profile_id', state.user.id);
+          toast('Document uploaded privately!', 'ok'); await loadPartnerData(); render();
+        } catch (err) { toast(err.message || 'Upload failed', 'err'); }
+      }));
+
+      document.querySelectorAll('.send-bid-btn').forEach(b => b.addEventListener('click', async () => {
+        try {
+          const { error } = await sb.from('bids').insert({ job_id: b.dataset.bidjob, partner_id: state.user.id, bid_price_usd: Number(b.dataset.bidprice), note: 'Accepted offered budget.' });
+          if (error) throw error;
+          toast('Bid sent live!', 'ok');
+        } catch (err) { toast(err.message || 'Bid failed', 'err'); }
+      }));
+
+      // Admin actions
+      const apb = document.getElementById('admin-promo-btn');
+      if (apb) apb.addEventListener('click', async () => {
+        const next = !state.settings.promo_free_phase;
+        await sb.from('platform_settings').update({ promo_free_phase: next }).eq('id', 1);
+        state.settings.promo_free_phase = next;
+        toast(next ? 'Months 1–6: 0% FREE promo ON!' : `Month 7+: ${feePct()}% commission ON!`, 'ok'); render();
+      });
+      document.querySelectorAll('.adm-vet-btn').forEach(b => b.addEventListener('click', async () => {
+        const next = b.dataset.curr === 'approved' ? 'pending' : 'approved';
+        await sb.from('profiles').update({ vetting_status: next, trust_tier: next === 'approved' ? 'Verified' : 'Pending' }).eq('id', b.dataset.approve);
+        toast(`Account updated to ${next}!`, 'ok'); await loadAdminData(); render();
+      }));
+    }
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await sb.auth.signOut(); state.user = null; state.profile = null; toast('Signed out.'); render();
+    });
+
+    // Boot
+    (async () => { await loadSettings(); await loadSessionAndProfile(); })();
+  </script>
+</body>
+</html>
